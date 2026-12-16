@@ -1,0 +1,32 @@
+name: Publish HW1 image to GHCR
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SOURCE: asia-northeast3-docker.pkg.dev/cloudfinal20233113/jiminjeon-repo/todo-gemini-agent-workflow
+      TARGET: ghcr.io/jimin1203/todo-gemini-agent-workflow:prod
+      DIGEST: sha256:d446cba528f0b50ae3d190a7a6d1544c3681f255d1e9b81e1f3fc0d3727f2c32
+    steps:
+      - name: Copy the exact production image from Artifact Registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y skopeo
+          fi
+          echo "$GH_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          skopeo copy --retry-times 3 --all --preserve-digests \
+            "docker://$SOURCE@$DIGEST" "docker://$TARGET"
+          actual=$(skopeo inspect --raw "docker://$TARGET" | sha256sum | cut -d' ' -f1)
+          echo "$TARGET sha256:$actual"
+          test "sha256:$actual" = "$DIGEST"
